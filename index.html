@@ -393,6 +393,48 @@
               <span class="font-ar text-[13.5px] text-slate-500">إظهار معرّف الشبكة</span>
             </div>
 
+            <!-- Toggle Acknowledgment & Signatures Section + Optional Supervisor Name -->
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2">
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                  <input
+                    id="toggleAcknowledgmentInput"
+                    type="checkbox"
+                    checked
+                    class="h-4 w-4 rounded border-slate-300 accent-[#00843D] cursor-pointer"
+                  />
+                  <span>Include Acknowledgment &amp; Signatures</span>
+                </label>
+                <span class="font-ar text-[13.5px] text-slate-500">إظهار الإقرار والتوقيعات</span>
+              </div>
+
+              <div id="supervisorNameFields" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50/70 border border-slate-200/80">
+                <div>
+                  <label for="supervisorNameEnInput" class="block text-[10.5px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Supervisor Name (EN) <span class="font-normal normal-case text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    id="supervisorNameEnInput"
+                    type="text"
+                    placeholder="e.g., Abdullah Al-Qahtani"
+                    class="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-corpBlue/30 focus:border-corpBlue"
+                  />
+                </div>
+                <div>
+                  <label for="supervisorNameArInput" class="block text-[10.5px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Supervisor Name (AR) <span class="font-normal normal-case text-slate-400">(اختياري)</span>
+                  </label>
+                  <input
+                    id="supervisorNameArInput"
+                    type="text"
+                    dir="rtl"
+                    placeholder="مثال: عبدالله القحطاني"
+                    class="w-full rounded-lg border border-slate-200 bg-white px-3 py-1 ar-ui text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-corpBlue/30 focus:border-corpBlue"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div>
               <div class="flex items-center justify-between mb-1">
                 <label for="facilitiesCoversOverrideInput" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -431,7 +473,7 @@
           <div class="flex flex-col sm:flex-row sm:items-end gap-3">
             <div class="flex-1">
               <label for="roleSelect" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Select Role (8 Pre-Loaded Bilingual Templates)
+                Select Role (17 Pre-Loaded Bilingual Templates)
               </label>
               <select
                 id="roleSelect"
@@ -783,7 +825,7 @@
           </section>
 
           <!-- 5. BILINGUAL ACKNOWLEDGMENT & SIGNATURES BLOCK -->
-          <section class="signatures-block pt-2 space-y-3">
+          <section id="docAcknowledgmentSection" class="signatures-block pt-2 space-y-3">
             <!-- Section Header Bar -->
             <div class="bg-corpNavy text-white px-3.5 py-1.5 rounded-t-sm flex items-center justify-between">
               <h3 class="text-xs font-bold tracking-wide">Acknowledgment &amp; Signatures</h3>
@@ -836,7 +878,8 @@
                     <p class="text-[11px] font-bold text-corpNavy leading-tight">Supervisor</p>
                     <p class="font-ar text-[15px] font-bold text-corpNavy leading-tight">المشرف</p>
                   </div>
-                  <p class="text-[10.5px] text-slate-500 mt-1">Abqaiq Recreation Services Unit</p>
+                  <p id="sigSupName" class="hidden text-[11px] font-semibold text-slate-700 mt-1 truncate"></p>
+                  <p class="text-[10.5px] text-slate-500 mt-0.5">Abqaiq Recreation Services Unit</p>
                 </div>
                 <div class="space-y-3">
                   <div>
@@ -1225,7 +1268,7 @@ OR: Employee	Badge Number	Job Title	Company"
     (function () {
       'use strict';
 
-      const STORAGE_KEY = 'arsu_roles_builder_v7_expanded';
+      const STORAGE_KEY = 'arsu_roles_builder_v8_job_roles';
 
       // Track inline editing: { type: 'general' | 'facility', facId?: string, respId: string } | null
       let editingItem = null;
@@ -1252,8 +1295,16 @@ OR: Employee	Badge Number	Job Title	Company"
       // =====================================================================
       // UTILITY HELPERS
       // =====================================================================
-      function uid(prefix) {
-        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      function getTodayISO() {
+        const d = new Date();
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+      }
+
+      function uid(prefix = 'id') {
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       }
 
       function escapeHTML(str) {
@@ -1265,85 +1316,76 @@ OR: Employee	Badge Number	Job Title	Company"
           .replace(/'/g, '&#39;');
       }
 
-      /**
-       * Automatically bolds a duty prefix before the first colon (e.g., "Safety Inspections: ...")
-       * when the prefix is concise (<= 60 chars and without sentence periods).
-       */
-      function formatDutyText(rawText) {
-        const text = String(rawText ?? '');
-        const colonIdx = text.indexOf(':');
-        if (colonIdx > 0 && colonIdx <= 60) {
-          const prefix = text.slice(0, colonIdx + 1);
-          const rest = text.slice(colonIdx + 1);
-          if (!prefix.includes('.')) {
-            return `<strong class="font-bold text-corpNavy">${escapeHTML(prefix)}</strong>${escapeHTML(rest)}`;
-          }
-        }
-        return escapeHTML(text);
-      }
-
-      function getTodayISO() {
-        const now = new Date();
-        const y = now.getFullYear();
-        const m = String(now.getMonth() + 1).padStart(2, '0');
-        const d = String(now.getDate()).padStart(2, '0');
-        return `${y}-${m}-${d}`;
-      }
-
-      function formatDisplayDate(isoStr) {
-        if (!isoStr) return '';
-        const parts = isoStr.split('-');
-        if (parts.length !== 3) return isoStr;
-        const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-        if (Number.isNaN(dt.getTime())) return isoStr;
-        return dt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit' });
-      }
-
-      function getEnAlphaLabel(idx) {
-        if (idx < 26) return `${String.fromCharCode(97 + idx)})`;
-        return `${idx + 1})`;
-      }
-
-      const AR_ALPHA = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل', 'م', 'ن', 'س', 'ع', 'ف', 'ص', 'ق', 'ر', 'ش', 'ت', 'ث', 'خ', 'ذ', 'ض'];
-      function getArAlphaLabel(idx) {
-        if (idx < AR_ALPHA.length) return `${AR_ALPHA[idx]})`;
-        return `${toArabicDigits(idx + 1)})`;
-      }
-
       function toArabicDigits(num) {
         const map = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
         return String(num).replace(/\d/g, d => map[Number(d)]);
       }
 
-      // Facility Icon SVGs (crisp monochrome outline icons)
-      function getFacilityIconSvg(iconKey) {
-        const icons = {
+      function getEnAlphaLabel(idx) {
+        let n = idx;
+        let label = '';
+        while (n >= 0) {
+          label = String.fromCharCode(97 + (n % 26)) + label;
+          n = Math.floor(n / 26) - 1;
+        }
+        return `${label})`;
+      }
+
+      function getArAlphaLabel(idx) {
+        const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل', 'م', 'ن', 'س', 'ع', 'ف', 'ص', 'ق', 'ر', 'ش', 'ت', 'ث', 'خ', 'ذ', 'ض', 'ظ', 'غ'];
+        if (idx < letters.length) return `${letters[idx]})`;
+        return `${toArabicDigits(idx + 1)})`;
+      }
+
+      function formatDutyText(text) {
+        const raw = String(text ?? '');
+        const colonIdx = raw.indexOf(':');
+        if (colonIdx > 0 && colonIdx <= 65) {
+          const prefix = raw.slice(0, colonIdx + 1);
+          const rest = raw.slice(colonIdx + 1);
+          return `<strong class="font-bold text-corpNavy">${escapeHTML(prefix)}</strong>${escapeHTML(rest)}`;
+        }
+        return escapeHTML(raw);
+      }
+
+      function formatDisplayDate(isoStr) {
+        if (!isoStr) return '';
+        const parts = String(isoStr).split('-');
+        if (parts.length !== 3) return isoStr;
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        if (Number.isNaN(d.getTime())) return isoStr;
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+
+      function getFacilityIconSvg(icon) {
+        const paths = {
           recreation: '<path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />',
-          splash: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 15c1.5 0 1.5-1.5 3-1.5s1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5M3 19c1.5 0 1.5-1.5 3-1.5s1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5M12 4v6m-3-3l3-3 3 3" />',
-          park: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m0-18l-5 6h3l-4 5h12l-4-5h3l-5-6z" />',
+          splash: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m-6.364-2.636l.707-.707M17.657 6.343l.707-.707M3 12h1m16 0h1M6.343 6.343l-.707-.707m12.728 12.728l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z" />',
+          park: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4-8 4 8H5zm6 0l3-6 3 6h-6zM9 13v7m6-7v7M3 20h18" />',
+          general_park: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4-8 4 8H5zm6 0l3-6 3 6h-6zM9 13v7m6-7v7M3 20h18" />',
           mall: '<path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />',
-          biodiversity: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />',
-          stables: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-8 9 8M5 10v10h14V10M9 20v-6h6v6" />',
-          tent: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3L2 20h20L12 3zm0 8v9" />',
-          hall: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />',
+          biodiversity: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 21c.5-4.5 2.5-8 7-10 4.5-2 7-5 7-8-4.5 0-8 1.5-11 4.5S5 15 5 21z" />',
+          reserve: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 21c.5-4.5 2.5-8 7-10 4.5-2 7-5 7-8-4.5 0-8 1.5-11 4.5S5 15 5 21z" />',
+          stables: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 10l9-6 9 6v10a1 1 0 01-1 1H4a1 1 0 01-1-1V10zm6 11v-6h6v6" />',
+          tent: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 4L3 20h18L12 4zm0 8l-3.5 8h7L12 12z" />',
+          hall: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />',
           hobby: '<path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" />',
-          office: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />',
-          sports: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zm0-14v8m-4-4h8" />',
+          office: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l8-4v18m6 0V11l-6-3" />',
+          sports: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 0v20M2 12h20" />',
           playground: '<path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />',
-          beach: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />',
-          cottage: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />',
-          gym: '<path stroke-linecap="round" stroke-linejoin="round" d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12" />',
+          beach: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 17c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M12 3a5 5 0 00-5 5h10a5 5 0 00-5-5zm0 5v7" />',
+          cottage: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-8 9 8M5 10v10h14V10M10 20v-5h4v5" />',
+          gym: '<path stroke-linecap="round" stroke-linejoin="round" d="M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12" />',
           stores: '<path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />',
-          reserve: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 22c4-4 8-7.5 8-12a8 8 0 10-16 0c0 4.5 4 8 8 12zm0-11a2 2 0 100-4 2 2 0 000 4z" />',
-          general_park: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-7m0 0a5 5 0 01-5-5c0-2.5 2-5 5-6 3 1 5 3.5 5 6a5 5 0 01-5 5zm-7 7h14" />',
-          events_support: '<path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />',
-          default: '<path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />'
+          events_support: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />',
+          default: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />'
         };
-        return `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">${icons[iconKey] || icons.default}</svg>`;
+        const path = paths[icon] || paths.default;
+        return `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${path}</svg>`;
       }
 
       // =====================================================================
-      // DEFAULT DATA (14 EMPLOYEES, 8 BILINGUAL ROLES, 19 BILINGUAL FACILITIES)
+      // DEFAULT DATA (14 EMPLOYEES, 17 BILINGUAL ROLES, 19 BILINGUAL FACILITIES)
       // =====================================================================
       function createDefaultData() {
         const employees = [
@@ -1356,7 +1398,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Building/Utility Inspector',
             positionAr: 'مفتش مبانٍ ومرافق',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_facility_inspector'
           },
           {
             id: 'emp_2',
@@ -1367,7 +1410,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Safety Engineer',
             positionAr: 'مهندس سلامة',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_safety_engineer'
           },
           {
             id: 'emp_3',
@@ -1378,7 +1422,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Concession Rep',
             positionAr: 'ممثل الامتيازات التجارية',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_concession_rep'
           },
           {
             id: 'emp_4',
@@ -1389,7 +1434,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Administrative/Technical Assistant',
             positionAr: 'مساعد إداري وفني',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_admin_assistant'
           },
           {
             id: 'emp_5',
@@ -1400,7 +1446,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Planner/Scheduler',
             positionAr: 'مخطط ومجدول عمليات',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_planner_scheduler'
           },
           {
             id: 'emp_6',
@@ -1411,7 +1458,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'QA/QC Coordinator',
             positionAr: 'منسق ضمان ومراقبة الجودة',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_qa_qc_inspector'
           },
           {
             id: 'emp_7',
@@ -1422,7 +1470,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Electrical Design Engineer',
             positionAr: 'مهندس تصميم كهربائي',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_electrical_engineer'
           },
           {
             id: 'emp_8',
@@ -1433,7 +1482,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Food Inspector',
             positionAr: 'مفتش أغذية',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_food_inspector'
           },
           {
             id: 'emp_9',
@@ -1444,7 +1494,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Facility Specialist',
             positionAr: 'أخصائي مرافق',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_facility_specialist'
           },
           {
             id: 'emp_10',
@@ -1455,7 +1506,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Recreation Assistant',
             positionAr: 'مساعد خدمات ترفيهية',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_recreation_assistant'
           },
           {
             id: 'emp_11',
@@ -1466,7 +1518,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Operation, Event & Auditorium Reservation',
             positionAr: 'عمليات وفعاليات وحجوزات القاعات',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_ops_event_reservation'
           },
           {
             id: 'emp_12',
@@ -1477,7 +1530,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Cost Analyst',
             positionAr: 'محلل تكاليف',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_cost_analyst'
           },
           {
             id: 'emp_13',
@@ -1488,7 +1542,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Material Planner/Expediter',
             positionAr: 'مخطط ومتابع مواد',
             companyEn: 'SRACO OSS',
-            companyAr: 'سراكو (OSS)'
+            companyAr: 'سراكو (OSS)',
+            defaultRoleId: 'role_material_planner'
           },
           {
             id: 'emp_14',
@@ -1499,7 +1554,8 @@ OR: Employee	Badge Number	Job Title	Company"
             positionEn: 'Event Coordinator',
             positionAr: 'منسق فعاليات',
             companyEn: 'SAFARI KN',
-            companyAr: 'سفاري (KN)'
+            companyAr: 'سفاري (KN)',
+            defaultRoleId: 'role_event_coordinator'
           }
         ];
 
@@ -1847,6 +1903,285 @@ OR: Employee	Badge Number	Job Title	Company"
                 ar: 'تقديم التوصيات الفنية والتشغيلية للارتقاء بالجودة الشاملة للمرافق والفعاليات الترفيهية.'
               }
             ].map((item, i) => ({ id: `r_qa_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_safety_engineer',
+            nameEn: 'Safety Engineer',
+            nameAr: 'مهندس سلامة',
+            responsibilities: [
+              {
+                en: 'Safety Management & Compliance: Implement and monitor occupational health, safety, and environmental (HSE) standards across all recreation facilities, parks, and event venues.',
+                ar: 'إدارة السلامة والامتثال: تطبيق ومتابعة معايير الصحة والسلامة المهنية والبيئة (HSE) في كافة المرافق الترفيهية والحدائق ومواقع الفعاليات.'
+              },
+              {
+                en: 'Risk Assessment & Hazard Mitigation: Conduct formal risk assessments, Job Safety Analyses (JSA), and pre-event safety reviews to identify and eliminate hazards.',
+                ar: 'تقييم المخاطر والحد منها: إعداد تقييمات المخاطر الرسمية وتحليل سلامة العمل (JSA) ومراجعات السلامة قبل الفعاليات لرصد المخاطر ومعالجتها.'
+              },
+              {
+                en: 'Emergency Preparedness & Drills: Develop, review, and test facility evacuation plans, fire safety readiness, emergency exits, and first-aid/AED availability.',
+                ar: 'الجاهزية للطوارئ والتمارين: إعداد ومراجعة واختبار خطط الإخلاء وجاهزية أنظمة مكافحة الحريق ومخارج الطوارئ وتوفر الإسعافات الأولية وأجهزة الصدمات القلبية (AED).'
+              },
+              {
+                en: 'Incident Investigation & Reporting: Lead investigations of safety incidents, near misses, and injuries; prepare root-cause reports and track corrective actions to closure.',
+                ar: 'التحقيق في الحوادث وإعداد التقارير: قيادة التحقيقات في حوادث السلامة والحوادث الوشيكة والإصابات، وإعداد تقارير الأسباب الجذرية ومتابعة إغلاق الإجراءات التصحيحية.'
+              },
+              {
+                en: 'Contractor Safety Oversight: Monitor contractor compliance with safety permits, PPE requirements, equipment certifications, and safe work practices during maintenance and events.',
+                ar: 'الإشراف على سلامة المقاولين: متابعة التزام المقاولين بتصاريح العمل ومتطلبات معدات الوقاية الشخصية (PPE) وشهادات المعدات وممارسات العمل الآمن أثناء الصيانة والفعاليات.'
+              },
+              {
+                en: 'Safety Training & Awareness: Conduct safety briefings, toolbox talks, and awareness campaigns for recreation staff, lifeguards, and contractor personnel.',
+                ar: 'التدريب والتوعية بالسلامة: تقديم الإحاطات الإرشادية وجلسات التوعية بالسلامة وحملات التثقيف لموظفي الترفيه والمنقذين وطواقم المقاولين.'
+              }
+            ].map((item, i) => ({ id: `r_se_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_concession_rep',
+            nameEn: 'Concession Rep',
+            nameAr: 'ممثل الامتيازات التجارية',
+            responsibilities: [
+              {
+                en: 'Concessionaire Contract Oversight: Monitor retail, dining, and service concessionaires across malls and recreation areas to ensure full compliance with contract terms and SLAs.',
+                ar: 'الإشراف على عقود الامتيازات: متابعة مشغلي المحلات التجارية والمطاعم والخدمات في المراكز والمرافق الترفيهية لضمان الالتزام الكامل بشروط العقود ومستويات الخدمة.'
+              },
+              {
+                en: 'Operations & Quality Inspections: Conduct regular inspections of concession outlets for service quality, operating hours, hygiene, pricing compliance, and visual presentation.',
+                ar: 'جولات التفتيش والجودة التشغيلية: إجراء فحوصات دورية لمنافذ الامتياز للتحقق من جودة الخدمة وساعات العمل والنظافة والالتزام بالأسعار والمظهر العام.'
+              },
+              {
+                en: 'Financial & Invoice Coordination: Track monthly concession fees, utility billing, sales reports, and coordinate concession invoices with Finance and the Recreation Assistant.',
+                ar: 'التنسيق المالي والفواتير: متابعة رسوم الامتياز الشهرية وفواتير الخدمات وتقارير المبيعات، والتنسيق بشأن فواتير الامتيازات مع الشؤون المالية ومساعد الخدمات الترفيهية.'
+              },
+              {
+                en: 'Tenant Support & Onboarding: Facilitate onboarding, space handovers, renewals, fit-out approvals, and access permits (VMS/MGPS) for concessionaires and their staff.',
+                ar: 'دعم وتأهيل المستأجرين: تيسير إجراءات التعاقد وتسليم المواقع والتجديدات وموافقات التجهيز وتصاريح الدخول والمواد (VMS/MGPS) لأصحاب الامتيازات وموظفيهم.'
+              },
+              {
+                en: 'Customer Feedback & Issue Resolution: Handle resident complaints and feedback regarding concession services, ensuring prompt corrective action by vendors.',
+                ar: 'معالجة ملاحظات العملاء: متابعة شكاوى وملاحظات السكان المتعلقة بخدمات الامتيازات التجارية وضمان تنفيذ الإجراءات التصحيحية الفورية من قبل المشغلين.'
+              },
+              {
+                en: 'Performance Reporting: Prepare periodic concessionaire performance evaluations, KPI summaries, and recommendations for service improvements or new community offerings.',
+                ar: 'تقارير الأداء: إعداد التقييمات الدورية لأداء مشغلي الامتيازات وملخصات مؤشرات الأداء وتقديم التوصيات لتطوير الخدمات أو طرح خيارات مجتمعية جديدة.'
+              }
+            ].map((item, i) => ({ id: `r_cr_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_planner_scheduler',
+            nameEn: 'Planner / Scheduler',
+            nameAr: 'مخطط ومجدول عمليات',
+            responsibilities: [
+              {
+                en: 'Operations & Maintenance Scheduling: Develop and maintain master schedules for preventive maintenance, facility inspections, seasonal turnovers, and recreation operations.',
+                ar: 'جدولة العمليات والصيانة: إعداد وتحديث الجداول الرئيسية لأعمال الصيانة الوقائية وجولات التفتيش والتجهيزات الموسمية وعمليات المرافق الترفيهية.'
+              },
+              {
+                en: 'Resource & Manpower Planning: Coordinate staff rosters, contractor manpower allocation, weekend cross-coverage, and leave schedules to ensure uninterrupted service.',
+                ar: 'تخطيط الموارد والقوى العاملة: تنسيق جداول المناوبات وتوزيع القوى العاملة للمقاولين والتغطية المتناوبة لعطلات نهاية الأسبوع والإجازات لضمان استمرارية الخدمة.'
+              },
+              {
+                en: 'Work Order Coordination: Track facility maintenance work orders (DMD/contractor) from initiation through completion, prioritizing critical safety and operational items.',
+                ar: 'تنسيق أوامر العمل: متابعة أوامر عمل الصيانة (إدارة الصيانة DMD والمقاولين) من الإنشاء حتى الإغلاق مع إعطاء الأولوية لمتطلبات السلامة والتشغيل الحرجة.'
+              },
+              {
+                en: 'Event & Facility Calendar Alignment: Align maintenance and project timelines with the community events calendar and function hall bookings to minimize facility downtime.',
+                ar: 'مواءمة الجداول مع الفعاليات: تنسيق مواعيد الصيانة والمشاريع مع تقويم الفعاليات المجتمعية وحجوزات القاعات لتقليل فترات توقف المرافق.'
+              },
+              {
+                en: 'Progress Tracking & Reporting: Monitor schedule adherence, identify bottlenecks or delays, and produce weekly/monthly progress and utilization reports for management.',
+                ar: 'متابعة الإنجاز وإعداد التقارير: مراقبة الالتزام بالجداول الزمنية ورصد المعوقات أو التأخيرات وإصدار تقارير الإنجاز والاستغلال الأسبوعية والشهرية للإدارة.'
+              },
+              {
+                en: 'Project & Turnaround Planning: Assist in planning facility upgrades, seasonal preparations (e.g., winter camp, summer aquatics), and renovation milestones.',
+                ar: 'تخطيط المشاريع والمواسم: المساهمة في تخطيط مشاريع تطوير المرافق والتجهيزات الموسمية (مثل المخيم الشتوي وموسم السباحة) ومراحل التجديد.'
+              }
+            ].map((item, i) => ({ id: `r_ps_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_electrical_engineer',
+            nameEn: 'Electrical Design Engineer',
+            nameAr: 'مهندس تصميم كهربائي',
+            responsibilities: [
+              {
+                en: 'Electrical Systems Assessment & Design: Review, design, and specify electrical upgrades, lighting layouts, and power distribution systems for indoor and outdoor recreation facilities.',
+                ar: 'تقييم وتصميم الأنظمة الكهربائية: مراجعة وتصميم وتحديد مواصفات التحديثات الكهربائية ومخططات الإضاءة وأنظمة توزيع الطاقة للمرافق الترفيهية الداخلية والخارجية.'
+              },
+              {
+                en: 'Safety & Code Compliance: Ensure all electrical installations, panels, grounding, and outdoor fixtures comply with company engineering standards and electrical safety codes.',
+                ar: 'السلامة والامتثال للمعايير: التأكد من مطابقة جميع التمديدات واللوحات الكهربائية وأنظمة التأريض والتركيبات الخارجية للمعايير الهندسية وكود السلامة الكهربائية المعتمد.'
+              },
+              {
+                en: 'Lighting & Energy Efficiency: Evaluate sports field floodlights, park pathway lighting, and building illumination systems to improve reliability and energy efficiency.',
+                ar: 'الإضاءة وكفاءة الطاقة: تقييم كشافات الملاعب الرياضية وإنارة ممرات الحدائق وأنظمة إضاءة المباني لتعزيز الموثوقية وكفاءة استهلاك الطاقة.'
+              },
+              {
+                en: 'Technical Review & Contractor Oversight: Review electrical drawings, material submittals, and contractor work quality during facility renovations, installations, and repairs.',
+                ar: 'المراجعة الفنية والإشراف على المقاولين: مراجعة المخططات الكهربائية واعتمادات المواد وجودة تنفيذ أعمال المقاولين أثناء مشاريع التجديد والتركيبات والإصلاحات.'
+              },
+              {
+                en: 'Event Power & Load Planning: Assess electrical load requirements and verify safe temporary power distribution, generators, and cable protection for major community events.',
+                ar: 'تخطيط الأحمال الكهربائية للفعاليات: تقييم متطلبات الأحمال الكهربائية والتحقق من سلامة توزيع الطاقة المؤقتة والمولدات وحماية الكابلات خلال الفعاليات الكبرى.'
+              },
+              {
+                en: 'Preventive Maintenance Support: Diagnose recurring electrical faults, advise on corrective actions, and recommend spare parts or equipment replacements.',
+                ar: 'دعم الصيانة الوقائية: تشخيص الأعطال الكهربائية المتكررة وتقديم المشورة الفنية للحلول التصحيحية والتوصية بقطع الغيار أو استبدال المعدات.'
+              }
+            ].map((item, i) => ({ id: `r_ee_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_food_inspector',
+            nameEn: 'Food Inspector',
+            nameAr: 'مفتش أغذية',
+            responsibilities: [
+              {
+                en: 'Food Safety & Hygiene Inspections: Conduct routine and unannounced inspections of restaurants, cafés, snack bars, and catering kitchens within recreation facilities and malls.',
+                ar: 'فحوصات سلامة الأغذية والنظافة: إجراء جولات تفتيشية دورية ومفاجئة على المطاعم والمقاهي ومنافذ الوجبات ومطابخ الضيافة داخل المرافق الترفيهية والمراكز التجارية.'
+              },
+              {
+                en: 'Temperature & Storage Control: Verify proper food storage temperatures, cold-chain integrity, expiration dates, labeling, and cross-contamination prevention measures.',
+                ar: 'مراقبة التخزين ودرجات الحرارة: التحقق من درجات حرارة حفظ الأغذية وسلامة سلسلة التبريد وتواريخ الصلاحية والبطاقات التعريفية وإجراءات منع التلوث المتبادل.'
+              },
+              {
+                en: 'Regulatory & Health Compliance: Enforce company and municipal/SFDA food safety regulations, staff health certificates, and personal hygiene standards.',
+                ar: 'الامتثال للوائح الصحية: تطبيق لوائح سلامة الغذاء المعتمدة لدى الشركة والهيئة العامة للغذاء والدواء، والتحقق من الشهادات الصحية ومعايير النظافة الشخصية للعاملين.'
+              },
+              {
+                en: 'Event Catering Oversight: Inspect temporary food booths, food trucks, and event catering setups prior to and during community events to ensure safe food handling.',
+                ar: 'الرقابة على ضيافة الفعاليات: فحص أكشاك الأغذية المؤقتة وعربات الطعام وتجهيزات التموين قبل وأثناء الفعاليات المجتمعية لضمان التداول الآمن للغذاء.'
+              },
+              {
+                en: 'Non-Compliance & Corrective Actions: Document inspection findings, issue violation notices, and conduct follow-up audits to confirm timely closure of deficiencies.',
+                ar: 'المخالفات والإجراءات التصحيحية: توثيق ملاحظات التفتيش وإصدار إشعارات المخالفة وتنفيذ زيارات المتابعة للتحقق من إغلاق الملاحظات في الوقت المحدد.'
+              },
+              {
+                en: 'Food Safety Reporting & Advisories: Maintain inspection logs, prepare periodic food safety compliance reports, and advise vendors on best hygiene practices.',
+                ar: 'التقارير والإرشاد الغذائي: حفظ سجلات التفتيش وإعداد تقارير الامتثال الدورية لسلامة الغذاء وتقديم الإرشادات للمشغلين حول أفضل الممارسات الصحية.'
+              }
+            ].map((item, i) => ({ id: `r_fdi_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_facility_specialist',
+            nameEn: 'Facility Specialist',
+            nameAr: 'أخصائي مرافق',
+            responsibilities: [
+              {
+                en: 'Facility Operations Management: Oversee day-to-day operational readiness, service quality, and asset condition across assigned recreation centers, parks, and community venues.',
+                ar: 'إدارة تشغيل المرافق: الإشراف على الجاهزية التشغيلية اليومية وجودة الخدمات وحالة الأصول في المراكز الترفيهية والحدائق والمواقع المجتمعية المخصصة.'
+              },
+              {
+                en: 'Contractor & SLA Supervision: Supervise operation and maintenance contractors, verifying staffing levels, service quality, and adherence to contractual scopes of work.',
+                ar: 'الإشراف على المقاولين ومستويات الخدمة: متابعة مقاولي التشغيل والصيانة والتحقق من توفر القوى العاملة وجودة التنفيذ والالتزام بنطاق العمل التعاقدي.'
+              },
+              {
+                en: 'Asset Lifecycle & Maintenance Planning: Assess facility infrastructure and equipment needs, initiate maintenance requests, and coordinate capital upgrades or refurbishments.',
+                ar: 'تخطيط الصيانة ودورة حياة الأصول: تقييم احتياجات البنية التحتية والمعدات ورفع طلبات الصيانة والتنسيق لتنفيذ أعمال التطوير والتأهيل.'
+              },
+              {
+                en: 'Space Utilization & Standards: Monitor facility usage trends, optimize space allocation, and ensure compliance with corporate operational, accessibility, and safety standards.',
+                ar: 'استغلال المساحات والمعايير: متابعة معدلات استغلال المرافق وتحسين توزيع المساحات وضمان الامتثال لمعايير التشغيل والسلامة وسهولة الوصول المعتمدة.'
+              },
+              {
+                en: 'Budget & Procurement Support: Assist in estimating facility operational needs, reviewing service scopes, and supporting material/service requests for assigned venues.',
+                ar: 'دعم الميزانية والمشتريات: المساهمة في تقدير الاحتياجات التشغيلية للمرافق ومراجعة نطاقات الخدمات ومساندة طلبات المواد والخدمات للمواقع المشمولة بالإشراف.'
+              },
+              {
+                en: 'Stakeholder & Resident Coordination: Liaise with maintenance departments, community groups (SDGs), and residents to resolve facility issues and enhance user experience.',
+                ar: 'التنسيق مع الجهات والمستفيدين: التواصل مع إدارات الصيانة ومجموعات التوجيه الذاتي (SDG) والسكان لمعالجة ملاحظات المرافق والارتقاء بتجربة المستفيدين.'
+              }
+            ].map((item, i) => ({ id: `r_fs_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_ops_event_reservation',
+            nameEn: 'Operation, Event & Auditorium Reservation',
+            nameAr: 'عمليات وفعاليات وحجوزات القاعات',
+            responsibilities: [
+              {
+                en: 'Auditorium & Hall Reservation Management: Manage end-to-end bookings for auditoriums, function halls, and recreation venues, maintaining an accurate master calendar to prevent conflicts.',
+                ar: 'إدارة حجوزات القاعات والمسارح: إدارة كافة مراحل حجز المسارح وقاعات المناسبات والمرافق الترفيهية، وتحديث التقويم الرئيسي بدقة لمنع أي تعارض في المواعيد.'
+              },
+              {
+                en: 'Customer Consultation & Walkthroughs: Communicate booking policies, capacities, and terms to requestors, and conduct pre-event venue walkthroughs to confirm requirements.',
+                ar: 'التنسيق والجولات التفقدية مع العملاء: إيضاح سياسات الحجز والطاقة الاستيعابية والضوابط للمستفيدين، وإجراء جولات تفقدية مسبقة للموقع لتأكيد كافة المتطلبات.'
+              },
+              {
+                en: 'Venue Operations & Technical Readiness: Coordinate seating layouts, stage configurations, AV/lighting checks, HVAC, and housekeeping readiness ahead of every scheduled booking.',
+                ar: 'التشغيل والجاهزية الفنية للقاعات: تنسيق ترتيب المقاعد وتجهيزات المسرح وفحص أنظمة الصوت والإضاءة والتكييف والنظافة قبل كل فعالية أو حجز مجدول.'
+              },
+              {
+                en: 'Event Day Operational Support: Oversee venue opening, guest access coordination, on-site logistics, and prompt resolution of operational issues during events and programs.',
+                ar: 'الدعم التشغيلي يوم الفعالية: الإشراف على فتح القاعات وتنظيم دخول الضيوف والترتيبات اللوجستية الميدانية والمعالجة الفورية لأي ملاحظات تشغيلية أثناء الفعالية.'
+              },
+              {
+                en: 'Permit & Access Coordination: Support VMS/MGPS access arrangements for external speakers, caterers, and technical vendors using the auditorium or function halls.',
+                ar: 'تنسيق التصاريح والدخول: مساندة ترتيبات تصاريح الزوار والمواد (VMS/MGPS) للمتحدثين الخارجيين ومتعهدي الضيافة والفرق الفنية المستخدمة للقاعات.'
+              },
+              {
+                en: 'Post-Event Handover & Utilization Logs: Conduct post-event inspections to verify venue restoration, report any damages, and maintain monthly reservation and utilization records.',
+                ar: 'الاستلام بعد الفعالية وسجلات الاستغلال: إجراء الفحص الميداني بعد انتهاء الفعالية للتحقق من إعادة القاعة لحالتها الأصلية وتوثيق أي تلفيات وحفظ تقارير الحجز والاستغلال الشهرية.'
+              }
+            ].map((item, i) => ({ id: `r_oer_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_cost_analyst',
+            nameEn: 'Cost Analyst',
+            nameAr: 'محلل تكاليف',
+            responsibilities: [
+              {
+                en: 'Budget Tracking & Variance Analysis: Monitor Recreation Unit operating budgets, track actual expenditures against allocations, and analyze cost variances for management.',
+                ar: 'متابعة الميزانية وتحليل الانحرافات: مراقبة الميزانيات التشغيلية لوحدة الخدمات الترفيهية ومقارنة المصروفات الفعلية بالمخصصات وتحليل فروقات التكاليف للإدارة.'
+              },
+              {
+                en: 'Invoice & Contract Cost Verification: Review contractor monthly lumpsum invoices, special man-hours, local purchases, and service billings for accuracy and contract compliance.',
+                ar: 'مراجعة الفواتير وتكاليف العقود: تدقيق الفواتير الشهرية المقطوعة للمقاولين وساعات العمل الإضافية والمشتريات المحلية ومطالبات الخدمات للتحقق من الدقة والامتثال التعاقدي.'
+              },
+              {
+                en: 'Financial Forecasting & Reporting: Prepare monthly cost summaries, quarterly business review (QBR) financial inputs, and year-end expenditure forecasts.',
+                ar: 'التوقعات والتقارير المالية: إعداد ملخصات التكاليف الشهرية والبيانات المالية لمراجعة الأداء الربع سنوية (QBR) والتوقعات المالية لنهاية العام.'
+              },
+              {
+                en: 'Event & Project Costing: Develop cost estimates for community events, facility maintenance projects, and seasonal programs to ensure cost-effectiveness.',
+                ar: 'تقدير تكاليف الفعاليات والمشاريع: إعداد التقديرات المالية للفعاليات المجتمعية ومشاريع صيانة المرافق والبرامج الموسمية لضمان كفاءة الإنفاق.'
+              },
+              {
+                en: 'Cost Optimization Initiatives: Identify opportunities for cost savings, resource efficiency, and improved value across contractor services and procurement activities.',
+                ar: 'مبادرات تحسين الكفاءة المالية: رصد فرص ترشيد التكاليف ورفع كفاءة استغلال الموارد وتعظيم القيمة في خدمات المقاولين وأنشطة المشتريات.'
+              },
+              {
+                en: 'Audit & Documentation Compliance: Maintain organized financial records, cost trackers, and supporting documentation in compliance with corporate accounting guidelines.',
+                ar: 'التوثيق والامتثال المالي: حفظ السجلات المالية ومتتبعات التكاليف والمستندات الداعمة بشكل منظم وفقاً للضوابط المحاسبية وإجراءات التدقيق المعتمدة.'
+              }
+            ].map((item, i) => ({ id: `r_ca_${i}`, en: item.en, ar: item.ar, checked: true }))
+          },
+          {
+            id: 'role_material_planner',
+            nameEn: 'Material Planner / Expediter',
+            nameAr: 'مخطط ومتابع مواد',
+            responsibilities: [
+              {
+                en: 'Material Requirement Planning: Forecast and plan material, spare parts, sports equipment, and consumable requirements across all recreation facilities and events.',
+                ar: 'تخطيط الاحتياجات من المواد: تقدير وتخطيط احتياجات المواد وقطع الغيار والمعدات الرياضية والمستلزمات الاستهلاكية لكافة المرافق والفعاليات الترفيهية.'
+              },
+              {
+                en: 'Procurement & B2B Coordination: Prepare purchase requisitions, verify technical specifications, and coordinate with procurement teams and vendors to source approved items.',
+                ar: 'التنسيق مع المشتريات (B2B): إعداد طلبات الشراء والتحقق من المواصفات الفنية والتنسيق مع فرق المشتريات والموردين لتأمين الأصناف المعتمدة.'
+              },
+              {
+                en: 'Order Expediting & Delivery Tracking: Follow up on open purchase orders and vendor shipments to ensure timely delivery and prevent operational or event delays.',
+                ar: 'متابعة الطلبات وتسريع التوريد: متابعة أوامر الشراء المفتوحة وشحنات الموردين لضمان التوريد في الموعد المحدد ومنع أي تأخير في التشغيل أو الفعاليات.'
+              },
+              {
+                en: 'Receiving, Inspection & Gate Passes: Coordinate Material Gate Passes (MGPS), inspect incoming deliveries against PO specifications, and process receiving documentation.',
+                ar: 'الاستلام والفحص وتصاريح المواد: تنسيق تصاريح مرور المواد (MGPS) وفحص التوريدات الواردة ومطابقتها مع أوامر الشراء واستكمال مستندات الاستلام.'
+              },
+              {
+                en: 'Inventory & Stock Control: Monitor store inventory levels, track minimum/maximum stock thresholds, and maintain accurate material issuance and return records.',
+                ar: 'مراقبة المخزون والمستودعات: متابعة مستويات المخزون في المستودعات ومراقبة الحدود الدنيا والعليا وحفظ سجلات دقيقة لصرف واسترجاع المواد.'
+              },
+              {
+                en: 'Vendor & Warehouse Coordination: Liaise with suppliers, unit stores, and facility teams to resolve backorders, discrepancies, or urgent material requests.',
+                ar: 'التنسيق مع الموردين والمخازن: التواصل مع الموردين وأمناء المستودعات وفرق المرافق لمعالجة الطلبات المتأخرة أو الفروقات أو احتياجات المواد العاجلة.'
+              }
+            ].map((item, i) => ({ id: `r_mp_${i}`, en: item.en, ar: item.ar, checked: true }))
           }
         ];
 
@@ -2390,6 +2725,9 @@ OR: Employee	Badge Number	Job Title	Company"
           effectiveDate: getTodayISO(),
           docRef: '',
           includeNetworkId: false,
+          includeAcknowledgment: true,
+          supervisorNameEn: '',
+          supervisorNameAr: '',
           facilitiesCoversOverride: '',
           includePositionalCallout: false,
           positionalEn: 'Provide Extended Support: Carry out any additional or urgent operational tasks assigned by the direct supervisor, support the events team as needed, and provide alternate shift, weekend, or leave coverage if required.',
@@ -2398,7 +2736,7 @@ OR: Employee	Badge Number	Job Title	Company"
           roles,
           facilities,
           selectedEmployeeId: 'emp_1',
-          selectedRoleId: 'role_general_ops',
+          selectedRoleId: 'role_facility_inspector',
           selectedSiteIds: ['site_oasis', 'site_khuzama'],
           selectedFacilityIds: ['fac_recreation_complex', 'fac_family_park'],
           expandedFacilityIds: ['fac_recreation_complex']
@@ -2408,17 +2746,40 @@ OR: Employee	Badge Number	Job Title	Company"
       // =====================================================================
       // STATE PERSISTENCE & NORMALIZATION
       // =====================================================================
+      function inferDefaultRoleId(positionEn) {
+        const p = String(positionEn || '').toLowerCase();
+        if (p.includes('safety')) return 'role_safety_engineer';
+        if (p.includes('concession')) return 'role_concession_rep';
+        if (p.includes('administrative') || p.includes('admin')) return 'role_admin_assistant';
+        if (p.includes('secretary')) return 'role_secretary';
+        if (p.includes('material')) return 'role_material_planner';
+        if (p.includes('planner') || p.includes('scheduler')) return 'role_planner_scheduler';
+        if (p.includes('qa') || p.includes('qc') || p.includes('quality')) return 'role_qa_qc_inspector';
+        if (p.includes('electrical')) return 'role_electrical_engineer';
+        if (p.includes('food')) return 'role_food_inspector';
+        if (p.includes('facility specialist')) return 'role_facility_specialist';
+        if (p.includes('recreation assistant')) return 'role_recreation_assistant';
+        if (p.includes('auditorium') || p.includes('reservation')) return 'role_ops_event_reservation';
+        if (p.includes('cost')) return 'role_cost_analyst';
+        if (p.includes('event')) return 'role_event_coordinator';
+        if (p.includes('marketing')) return 'role_marketing_rep';
+        if (p.includes('inspector')) return 'role_facility_inspector';
+        return 'role_general_ops';
+      }
+
       function normalizeEmployee(emp) {
+        const positionEn = String(emp.positionEn || emp.position || '').trim();
         return {
           id: emp.id || uid('emp'),
           nameEn: String(emp.nameEn || emp.name || '').trim(),
           nameAr: String(emp.nameAr || '').trim(),
           badge: String(emp.badge || '').trim(),
           networkId: String(emp.networkId || '').trim().toUpperCase(),
-          positionEn: String(emp.positionEn || emp.position || '').trim(),
+          positionEn,
           positionAr: String(emp.positionAr || '').trim(),
           companyEn: String(emp.companyEn || emp.company || '').trim(),
-          companyAr: String(emp.companyAr || '').trim()
+          companyAr: String(emp.companyAr || '').trim(),
+          defaultRoleId: emp.defaultRoleId || inferDefaultRoleId(positionEn)
         };
       }
 
@@ -2435,6 +2796,9 @@ OR: Employee	Badge Number	Job Title	Company"
           if (typeof parsed.effectiveDate !== 'string') parsed.effectiveDate = def.effectiveDate;
           if (typeof parsed.docRef !== 'string') parsed.docRef = '';
           if (typeof parsed.includeNetworkId !== 'boolean') parsed.includeNetworkId = false;
+          if (typeof parsed.includeAcknowledgment !== 'boolean') parsed.includeAcknowledgment = true;
+          if (typeof parsed.supervisorNameEn !== 'string') parsed.supervisorNameEn = '';
+          if (typeof parsed.supervisorNameAr !== 'string') parsed.supervisorNameAr = '';
           if (typeof parsed.facilitiesCoversOverride !== 'string') parsed.facilitiesCoversOverride = '';
           if (typeof parsed.includePositionalCallout !== 'boolean') parsed.includePositionalCallout = false;
           if (typeof parsed.positionalEn !== 'string') parsed.positionalEn = def.positionalEn;
@@ -2725,6 +3089,21 @@ OR: Employee	Badge Number	Job Title	Company"
           refInput.value = state.docRef || '';
         }
         document.getElementById('toggleNetworkIdInput').checked = Boolean(state.includeNetworkId);
+        document.getElementById('toggleAcknowledgmentInput').checked = Boolean(state.includeAcknowledgment);
+        const supFieldsEl = document.getElementById('supervisorNameFields');
+        if (state.includeAcknowledgment) {
+          supFieldsEl.classList.remove('hidden');
+        } else {
+          supFieldsEl.classList.add('hidden');
+        }
+        const supEnInput = document.getElementById('supervisorNameEnInput');
+        if (document.activeElement !== supEnInput) {
+          supEnInput.value = state.supervisorNameEn || '';
+        }
+        const supArInput = document.getElementById('supervisorNameArInput');
+        if (document.activeElement !== supArInput) {
+          supArInput.value = state.supervisorNameAr || '';
+        }
 
         if (state.employees.length === 0) {
           select.innerHTML = '<option value="">No employees — click + Add Employee or Bulk Import</option>';
@@ -3363,6 +3742,24 @@ OR: Employee	Badge Number	Job Title	Company"
 
         // Update Active Duties Badge in Preview Bar
         document.getElementById('totalDutiesPreviewBadge').textContent = `${totalActiveDuties} active ${totalActiveDuties === 1 ? 'duty' : 'duties'}`;
+
+        // 6. Optional Acknowledgment & Signatures Section + Supervisor Name
+        const ackSection = document.getElementById('docAcknowledgmentSection');
+        const sigSupName = document.getElementById('sigSupName');
+        if (state.includeAcknowledgment) {
+          ackSection.classList.remove('hidden');
+          const supEn = (state.supervisorNameEn || '').trim();
+          const supAr = (state.supervisorNameAr || '').trim();
+          if (supEn || supAr) {
+            sigSupName.textContent = supEn && supAr ? `${supEn} — ${supAr}` : (supEn || supAr);
+            sigSupName.classList.remove('hidden');
+          } else {
+            sigSupName.textContent = '';
+            sigSupName.classList.add('hidden');
+          }
+        } else {
+          ackSection.classList.add('hidden');
+        }
       }
 
       // --- BULK IMPORT PREVIEW RENDERER ---
@@ -3560,8 +3957,14 @@ OR: Employee	Badge Number	Job Title	Company"
       document.getElementById('employeeSelect').addEventListener('change', (e) => {
         if (!e.target.value) return;
         state.selectedEmployeeId = e.target.value;
+        const emp = getSelectedEmployee();
+        if (emp && emp.defaultRoleId && state.roles.some(r => r.id === emp.defaultRoleId)) {
+          state.selectedRoleId = emp.defaultRoleId;
+          editingItem = null;
+        }
         saveState();
         renderStep1Employee();
+        renderStep2Role();
         renderLivePreview();
       });
 
@@ -3583,13 +3986,32 @@ OR: Employee	Badge Number	Job Title	Company"
         renderLivePreview();
       });
 
+      document.getElementById('toggleAcknowledgmentInput').addEventListener('change', (e) => {
+        state.includeAcknowledgment = e.target.checked;
+        saveState();
+        renderStep1Employee();
+        renderLivePreview();
+      });
+
+      document.getElementById('supervisorNameEnInput').addEventListener('input', (e) => {
+        state.supervisorNameEn = e.target.value;
+        saveState();
+        renderLivePreview();
+      });
+
+      document.getElementById('supervisorNameArInput').addEventListener('input', (e) => {
+        state.supervisorNameAr = e.target.value;
+        saveState();
+        renderLivePreview();
+      });
+
       document.getElementById('facilitiesCoversOverrideInput').addEventListener('input', (e) => {
         state.facilitiesCoversOverride = e.target.value;
         saveState();
         renderLivePreview();
       });
 
-      // Step 1: Add / Edit / Delete Employee
+      // Add / Edit / Delete Employee Modals
       document.getElementById('btnAddEmployee').addEventListener('click', () => {
         document.getElementById('employeeModalTitle').textContent = 'Add Employee';
         document.getElementById('empFormId').value = '';
@@ -3599,8 +4021,8 @@ OR: Employee	Badge Number	Job Title	Company"
         document.getElementById('empFormNetworkId').value = '';
         document.getElementById('empFormPositionEn').value = '';
         document.getElementById('empFormPositionAr').value = '';
-        document.getElementById('empFormCompanyEn').value = '';
-        document.getElementById('empFormCompanyAr').value = '';
+        document.getElementById('empFormCompanyEn').value = 'SRACO OSS';
+        document.getElementById('empFormCompanyAr').value = 'سراكو (OSS)';
         openModal('employeeModal');
       });
 
@@ -3609,21 +4031,21 @@ OR: Employee	Badge Number	Job Title	Company"
         if (!emp) return;
         document.getElementById('employeeModalTitle').textContent = 'Edit Employee';
         document.getElementById('empFormId').value = emp.id;
-        document.getElementById('empFormNameEn').value = emp.nameEn;
-        document.getElementById('empFormNameAr').value = emp.nameAr;
-        document.getElementById('empFormBadge').value = emp.badge;
-        document.getElementById('empFormNetworkId').value = emp.networkId;
-        document.getElementById('empFormPositionEn').value = emp.positionEn;
-        document.getElementById('empFormPositionAr').value = emp.positionAr;
-        document.getElementById('empFormCompanyEn').value = emp.companyEn;
-        document.getElementById('empFormCompanyAr').value = emp.companyAr;
+        document.getElementById('empFormNameEn').value = emp.nameEn || '';
+        document.getElementById('empFormNameAr').value = emp.nameAr || '';
+        document.getElementById('empFormBadge').value = emp.badge || '';
+        document.getElementById('empFormNetworkId').value = emp.networkId || '';
+        document.getElementById('empFormPositionEn').value = emp.positionEn || '';
+        document.getElementById('empFormPositionAr').value = emp.positionAr || '';
+        document.getElementById('empFormCompanyEn').value = emp.companyEn || '';
+        document.getElementById('empFormCompanyAr').value = emp.companyAr || '';
         openModal('employeeModal');
       });
 
       document.getElementById('employeeForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const existingId = document.getElementById('empFormId').value.trim();
-        const empData = normalizeEmployee({
+        const payload = normalizeEmployee({
           id: existingId || uid('emp'),
           nameEn: document.getElementById('empFormNameEn').value,
           nameAr: document.getElementById('empFormNameAr').value,
@@ -3635,24 +4057,26 @@ OR: Employee	Badge Number	Job Title	Company"
           companyAr: document.getElementById('empFormCompanyAr').value
         });
 
-        if (!empData.nameEn || !empData.badge) {
-          showToast('English Name and Badge # are required.', 'error');
-          return;
-        }
+        if (!payload.nameEn || !payload.badge) return;
 
         if (existingId) {
           const idx = state.employees.findIndex(emp => emp.id === existingId);
-          if (idx !== -1) state.employees[idx] = empData;
-          showToast('Employee updated.');
+          if (idx !== -1) {
+            payload.defaultRoleId = state.employees[idx].defaultRoleId || payload.defaultRoleId;
+            state.employees[idx] = payload;
+          }
+          showToast(`Updated ${payload.nameEn}.`);
         } else {
-          state.employees.push(empData);
-          state.selectedEmployeeId = empData.id;
-          showToast('Employee added.');
+          state.employees.push(payload);
+          state.selectedEmployeeId = payload.id;
+          if (payload.defaultRoleId && state.roles.some(r => r.id === payload.defaultRoleId)) {
+            state.selectedRoleId = payload.defaultRoleId;
+          }
+          showToast(`Added ${payload.nameEn}.`);
         }
 
         saveState();
-        renderStep1Employee();
-        renderLivePreview();
+        renderAll();
         closeModal('employeeModal');
       });
 
@@ -3668,29 +4092,24 @@ OR: Employee	Badge Number	Job Title	Company"
         if (!emp) return;
         state.employees = state.employees.filter(e => e.id !== emp.id);
         state.selectedEmployeeId = state.employees[0]?.id || '';
+        const nextEmp = getSelectedEmployee();
+        if (nextEmp && nextEmp.defaultRoleId && state.roles.some(r => r.id === nextEmp.defaultRoleId)) {
+          state.selectedRoleId = nextEmp.defaultRoleId;
+        }
         saveState();
-        renderStep1Employee();
-        renderLivePreview();
+        renderAll();
         closeModal('deleteEmployeeModal');
-        showToast('Employee removed.', 'info');
+        showToast(`Deleted ${emp.nameEn}.`, 'info');
       });
 
-      // Step 1: Bulk Import Modal
+      // Bulk Import Modal Listeners
       document.getElementById('btnOpenBulkImport').addEventListener('click', () => {
+        document.getElementById('bulkPasteTextarea').value = '';
         renderBulkPreview();
         openModal('bulkImportModal');
       });
 
       document.getElementById('bulkPasteTextarea').addEventListener('input', renderBulkPreview);
-
-      document.querySelectorAll('input[name="bulkImportMode"]').forEach(radio => {
-        radio.addEventListener('change', renderBulkPreview);
-      });
-
-      document.getElementById('btnClearBulkInput').addEventListener('click', () => {
-        document.getElementById('bulkPasteTextarea').value = '';
-        renderBulkPreview();
-      });
 
       document.getElementById('bulkCsvFileInput').addEventListener('change', (e) => {
         const file = e.target.files?.[0];
@@ -3704,44 +4123,61 @@ OR: Employee	Badge Number	Job Title	Company"
         reader.readAsText(file);
       });
 
+      document.getElementById('btnClearBulkInput').addEventListener('click', () => {
+        document.getElementById('bulkPasteTextarea').value = '';
+        renderBulkPreview();
+      });
+
+      document.querySelectorAll('input[name="bulkImportMode"]').forEach(radio => {
+        radio.addEventListener('change', renderBulkPreview);
+      });
+
       document.getElementById('btnConfirmBulkImport').addEventListener('click', () => {
-        if (bulkParsedEmployees.length === 0) return;
         const mode = document.querySelector('input[name="bulkImportMode"]:checked')?.value || 'append';
+        if (bulkParsedEmployees.length === 0) return;
 
         if (mode === 'replace') {
           state.employees = bulkParsedEmployees.map(emp => ({ ...emp, id: uid('emp') }));
           state.selectedEmployeeId = state.employees[0]?.id || '';
-          showToast(`Replaced roster with ${state.employees.length} employee(s).`);
-        } else {
-          const existingBadges = new Set(
-            state.employees.map(e => String(e.badge || '').trim().toLowerCase()).filter(Boolean)
-          );
-          let added = 0;
-          bulkParsedEmployees.forEach(emp => {
-            const badgeKey = String(emp.badge || '').trim().toLowerCase();
-            if (badgeKey && existingBadges.has(badgeKey)) return;
-            const newEmp = { ...emp, id: uid('emp') };
-            state.employees.push(newEmp);
-            if (badgeKey) existingBadges.add(badgeKey);
-            added++;
-          });
-          if (!state.selectedEmployeeId && state.employees.length > 0) {
-            state.selectedEmployeeId = state.employees[0].id;
+          const firstEmp = getSelectedEmployee();
+          if (firstEmp && firstEmp.defaultRoleId && state.roles.some(r => r.id === firstEmp.defaultRoleId)) {
+            state.selectedRoleId = firstEmp.defaultRoleId;
           }
-          showToast(`Imported ${added} new employee(s).`);
+          saveState();
+          renderAll();
+          closeModal('bulkImportModal');
+          showToast(`Replaced roster with ${state.employees.length} employee(s).`);
+          return;
         }
 
-        document.getElementById('bulkPasteTextarea').value = '';
-        bulkParsedEmployees = [];
-        saveState();
-        renderStep1Employee();
-        renderLivePreview();
+        const existingBadges = new Set(
+          state.employees.map(e => String(e.badge || '').trim().toLowerCase()).filter(Boolean)
+        );
+        const toAdd = [];
+        bulkParsedEmployees.forEach(emp => {
+          const key = String(emp.badge || '').trim().toLowerCase();
+          if (key && existingBadges.has(key)) return;
+          if (key) existingBadges.add(key);
+          toAdd.push({ ...emp, id: uid('emp') });
+        });
+
+        if (toAdd.length > 0) {
+          state.employees.push(...toAdd);
+          if (!state.selectedEmployeeId) state.selectedEmployeeId = toAdd[0].id;
+          saveState();
+          renderAll();
+          showToast(`Imported ${toAdd.length} new employee(s).`);
+        }
         closeModal('bulkImportModal');
       });
 
       // Step 2: Role Selection, General Checklist, Custom Role, Positional Callout
       document.getElementById('roleSelect').addEventListener('change', (e) => {
         state.selectedRoleId = e.target.value;
+        const emp = getSelectedEmployee();
+        if (emp) {
+          emp.defaultRoleId = e.target.value;
+        }
         editingItem = null;
         saveState();
         renderStep2Role();
